@@ -52,6 +52,10 @@ class SlpdInteger(int):
         
         return bit_offset + self._bitsize
 
+    @staticmethod
+    def serialize_from(dst: bytearray, bit_offset: int, src: 'SlpdInteger') -> int:
+        return src.serialize(dst, bit_offset)
+
     @classmethod
     def deserialize(cls, src: bytes, bit_offset: int = 0) -> Tuple[Any, int]:
         if len(src) < (bit_offset + cls._bitsize + 7) // 8:
@@ -65,16 +69,11 @@ class SlpdInteger(int):
             offset = bit_offset // 8
             raw = src[offset:offset + length]
         else:
-            raw = bytearray()
+            raw = bytearray(length)
             bitcpy(raw, 0, src, bit_offset, cls._bitsize)
 
         value = int.from_bytes(raw, byteorder, signed=signed)
         return cls(value), bit_offset + cls._bitsize
-    
-    @classmethod 
-    def deserialize_list(cls, data: bytes, bit_offset: int, count: int
-    ) -> Tuple[List[Any], int]:
-        return deserialize_list(cls.deserialize, data, bit_offset, count)
 
     @staticmethod
     def create_type(bitsize: int, signed: bool) -> Type['SlpdInteger']:
@@ -121,7 +120,11 @@ class SlpdFloat(float):
             bitcpy(dst, bit_offset, data, 0, self._bitsize)
 
         return bit_offset + self._bitsize
-    
+
+    @staticmethod
+    def serialize_from(dst: bytearray, bit_offset: int, src: 'SlpdFloat') -> int:
+        return src.serialize(dst, bit_offset)
+
     @classmethod
     def deserialize(cls, src: bytes, bit_offset: int = 0) -> Tuple[Any, int]:
         if len(src) < (bit_offset + cls._bitsize + 7) // 8:
@@ -131,7 +134,7 @@ class SlpdFloat(float):
             offset = bit_offset // 8
             raw = src[offset:offset + cls._bitsize // 8]
         else:
-            raw = bytearray()
+            raw = bytearray(cls._bitsize // 8)
             bitcpy(raw, 0, src, bit_offset, cls._bitsize)
         
         value, = struct.unpack(cls._precision, raw)
@@ -210,7 +213,7 @@ def read_bytes(src: bytes, bit_offset: int, n: int) -> Tuple[bytearray, int]:
         offset = bit_offset // 8
         return bytearray(src[offset: offset + n]), bit_offset + bit_size
     else:
-        data = bytearray()
+        data = bytearray(n)
         bitcpy(data, 0, src, bit_offset, bit_size)
         return data, bit_offset + bit_size
 

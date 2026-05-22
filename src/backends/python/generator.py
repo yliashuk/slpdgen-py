@@ -63,6 +63,8 @@ def generate(proto: SlpdProto, proto_name: str) -> None:
     
     proto.register(templateEnv)
 
+    proto_name = case_convert.to_snake(proto_name)
+
     context = {
         'to_type_format'   : to_type_format,
         'to_const_format'  : to_const_format, 
@@ -80,8 +82,6 @@ def generate(proto: SlpdProto, proto_name: str) -> None:
 
     template = templateEnv.get_template("proto.jinja")
     out = template.render(**context) 
-
-    proto_name = case_convert.to_snake(proto_name)
 
     with open(proto_name + '.py', 'w') as file:
         file.write(out)

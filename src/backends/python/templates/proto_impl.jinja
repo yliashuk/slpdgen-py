@@ -15,42 +15,45 @@
 {%- macro m_serialize_field(field, fieldname) -%}
     {%- set fieldtype = to_field_format(field.type) -%}
     {%- set ser_struct = classname ~ to_func_format('._serialize_' ~ fieldtype) -%}
-    {%- set ser_builtin = 'u' ~ sizeof(field.type) ~ to_func_format('.serialize') -%}
+    {%- set ser_builtin = field.type ~ to_func_format('.serialize_from') -%}
     {%- set ser_func = ser_builtin if is_builtin(field.type) else ser_struct -%}
         
     {%- if is_structural(field) %}
         offset = {{ser_func}}(dst, offset, {{fieldname}})
-        {%- elif is_enumerable(field) or is_bool(field) %}
+    {%- elif is_enumerable(field) or is_bool(field) %}
         offset = u{{sizeof(field)}}({{fieldname}}).serialize(dst, offset)
-        {%- elif is_array(field) and sizeof(field.type) == 8 and not is_bool(field) %}
+    {%- elif is_array(field) and sizeof(field.type) == 8 and not is_bool(field) %}
         offset = write_bytes(dst, offset, {{fieldname}})
-        {%- elif is_array(field) %}
+    {%- elif is_array(field) %}
         offset = serialize_list({{ser_func}}, dst, offset, {{fieldname}})
-        {%- elif is_length(field) -%}
-            {%- set listname = 'src.' ~ to_field_format(field_with_length(field).name) %}
+    {%- elif is_length(field) -%}
+        {%- set listname = 'src.' ~ to_field_format(field_with_length(field).name) %}
         offset = {{field.type}}(len({{listname}})).serialize(dst, offset)
-        {%- elif is_builtin(field) %}
+    {%- elif is_builtin(field) %}
         offset = {{fieldname}}.serialize(dst, offset)
-        {%- endif -%}
+    {%- endif -%}
 {%- endmacro -%}
 
 {%- macro m_deserialize_field(field, varname) -%}
     {%- set fieldtype = to_type_name(field.type) -%}
     {%- set des_struct = classname ~ to_func_format('._deserialize_' ~ fieldtype) -%}
-    {%- set des_builtin = 'u' ~ sizeof(field.type) ~ to_func_format('.deserialize') -%}
+    {%- set des_builtin = field.type ~ to_func_format('.deserialize') -%}
     {%- set des_func = des_builtin if is_builtin(field.type) else des_struct -%}
-    
+
+    {%- set raw_len = length(field) -%}
+    {%- set field_len = raw_len if raw_len is number else to_field_format(raw_len) -%}
+
     {%- if is_structural(field) %}
         {{varname}}, offset = {{des_func}}(src, offset)
-        {%- elif is_enumerable(field) or is_bool(field) %}
+    {%- elif is_enumerable(field) or is_bool(field) %}
         {{varname}}, offset = u{{sizeof(field)}}.deserialize(src, offset)
-        {%- elif is_array(field) and sizeof(field.type) == 8 and not is_bool(field) %}
-        {{varname}}, offset = read_bytes(src, offset, {{length(field)}})
-        {%- elif is_array(field) %}
-        {{varname}}, offset = deserialize_list({{des_func}}, src, offset, {{length(field)}})
-        {%- elif is_builtin(field) %}
+    {%- elif is_array(field) and sizeof(field.type) == 8 and not is_bool(field) %}
+        {{varname}}, offset = read_bytes(src, offset, {{field_len}})
+    {%- elif is_array(field) %}
+        {{varname}}, offset = deserialize_list({{des_func}}, src, offset, {{field_len}})
+    {%- elif is_builtin(field) %}
         {{varname}}, offset = {{fieldtype}}.deserialize(src, offset)
-        {%- endif -%}
+    {%- endif -%}
 {%- endmacro -%}
 
 {% macro m_return_deserialized_dataclass(fields, classname)%}
@@ -65,7 +68,7 @@
         {%- endif %}
         {%- if not loop.last and not is_length(field) %}, {% endif %}
     {%- endfor %}
-        )
+        ), offset
 {% endmacro %}
 
 {%- macro m_make_send_header(rdm) -%}
@@ -84,7 +87,7 @@
             {%- elif field.type == type.name %}
             {{name}} = {{typename}}.{{to_const_format(rdm.type)}}
             {%- elif is_data_len(field) %}
-            {{name}} = len(data)
+            {{name}} = {{typename}}(len(data))
             {%- else %}
             {{name}} = 0
             {%- endif %}
@@ -161,7 +164,7 @@ class {{classname}}({{to_type_format(proto_name)}}):
 
             header, offset = result
 
-            has_payload = header.dataLen > 0
+            has_payload = header.data_len > 0
             name = self._callbacks.get((header.type, header.code, has_payload))
             callback = getattr(self, name, None)
 
