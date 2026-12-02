@@ -1,24 +1,31 @@
 {# ============================== MACROSES ============================== #}
 
+{%- macro m_bit32_extract_fun() -%}
+local function bit32_extract(value, bitpos, width)
+    local mask = (width == 32) and 0xFFFFFFFF or (bit.lshift(1, width) - 1)
+    return bit.band(bit.rshift(value, bitpos), mask)
+end
+{%- endmacro -%}
+
 {%- macro m_read_bits_fun() -%}
 local function read_bits(buffer, bit_offset, n)
     local result = 0
 
     local write_pos = 0
     local bit_pos = bit_offset
-    local bit = 0
-    while(bit < n) do
+    local bit_n = 0
+    while(bit_n < n) do
         local byte_pos = math.floor(bit_pos / 8)
         local read_pos = bit_pos % 8
         local align_rem = math.abs(0 - read_pos)
-        local num_bits = math.min(n - bit, 32 - align_rem)
+        local num_bits = math.min(n - bit_n, 32 - align_rem)
         local num_bytes = math.ceil((num_bits + align_rem)/ 8)
 
         local value = buffer:range(byte_pos, num_bytes):le_uint()
-        local bits = bit32.extract(value, read_pos, num_bits)
-        result = bit32.bor(bit32.lshift(bits, write_pos), result)
+        local bits = bit32_extract(value, read_pos, num_bits)
+        result = bit.bor(bit.lshift(bits, write_pos), result)
 		
-        bit = bit + num_bits
+        bit_n = bit_n + num_bits
         write_pos = write_pos + num_bits
         bit_pos = bit_pos + num_bits
     end
@@ -69,7 +76,7 @@ end
     {%- endif -%}
 {%- endmacro -%}
 
-{%- macro m_parse_structural_array(field) -%}
+{%- macro m_parse_structural_array(field) %}
     tree_{{field.name}} = tree:add("{{field.name}}" .. '[' .. tostring({{length(field)}}) .. ']')
     local i_{{field.name}} = 0
     while i_{{field.name}} < {{length(field)}} do
@@ -108,6 +115,8 @@ local protocol = Proto ("slpd_{{proto_name}}", "{{proto_name}} protocol")
 protocol.fields.{{msg.name}}_{{field.name}} = ProtoField.{{field_type}}({{args|reject('none')|join(', ')}})
 {% endfor -%}
 {% endfor %}
+{{m_bit32_extract_fun()}}
+
 {{m_read_bits_fun()}}
 {% for msg in structurals %} 
 local function Parse_{{msg.name}}(buffer, readPos, tree)
