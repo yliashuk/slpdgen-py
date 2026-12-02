@@ -87,7 +87,7 @@
             {%- elif field.type == type.name %}
             {{name}} = {{typename}}.{{to_const_format(rdm.type)}}
             {%- elif is_data_len(field) %}
-            {{name}} = {{typename}}(len(data))
+            {{name}} = {{typename}}({{'len(data)' if rdm.packet else '0'}})
             {%- else %}
             {{name}} = 0
             {%- endif %}
@@ -109,7 +109,8 @@ class {{classname}}({{to_type_format(proto_name)}}):
     
     def __init__(self):
 {%- for rdm in rdms -%}
-    {%- set callback = to_field_format('_'.join([rdm.type, rdm.command, 'received'])) %}
+    {%- set name_tail =  ([] if rdm.packet else ['empty']) + ['received'] -%}
+    {%- set callback = to_field_format('_'.join([rdm.type, rdm.command] + name_tail)) %}
         self.{{callback}} = None
 {%- endfor %}
         self.send = None
@@ -118,8 +119,7 @@ class {{classname}}({{to_type_format(proto_name)}}):
         {%- set typename = to_type_format(type.name) %}
 
         self._deserializers = {
-{%- for rdm in rdms -%}
-    {%- set palyload = "DATA" if rdm.packet is not none else "EMPTY" -%}
+{%- for rdm in rdms if rdm.packet -%}
     {%- set fun_name = to_func_format('deserialize_' ~ to_type_name(rdm.packet)) %}
             ({{typename}}.{{rdm.type}}, {{codename}}.{{rdm.command}}): self._{{fun_name}},
 {%- endfor %}
@@ -127,19 +127,21 @@ class {{classname}}({{to_type_format(proto_name)}}):
         
         self._callbacks = {
 {%- for rdm in rdms -%}
-    {%- set callback = to_field_format('_'.join([rdm.type, rdm.command, 'received'])) -%}
+    {%- set name_tail =  ([] if rdm.packet else ['empty']) + ['received'] -%}
+    {%- set callback = to_field_format('_'.join([rdm.type, rdm.command] + name_tail)) %}
     {%- set payload = "DATA" if rdm.packet is not none else "EMPTY" %}
             ({{typename}}.{{rdm.type}}, {{codename}}.{{rdm.command}}, {{payload}}): '{{callback}}',
 {%- endfor %}
         }
 {% for rdm in rdms -%}
-    {%- set msg = "msg: " + to_type_format(to_type_name(rdm.packet)) -%}
-    {%- set sender = to_func_format('_'.join(['send', rdm.type, rdm.command])) %}
-    def {{sender}}({{(["self", msg] + remote_args())|join(', ')}}) -> None:
-    {%- set method = '_serialize_' ~ to_func_format(to_type_name(rdm.packet)) %}
+    {%- set msg = ("msg: " + to_type_format(to_type_name(rdm.packet))) if rdm.packet else none -%}
+    {%- set name_tail =  [] if rdm.packet else ['empty'] -%}
+    {%- set sender = to_func_format('_'.join(['send', rdm.type, rdm.command] + name_tail)) %}
+    def {{sender}}({{', '.join(["self"] + ([msg] if msg else []) + remote_args())}}) -> None:
+        {%- if rdm.packet %}
         data = bytearray()
-        self.{{method}}(data, 0, msg)
-
+        self._serialize_{{to_func_format(to_type_name(rdm.packet))}}(data, 0, msg)
+        {% endif %}
         {{m_make_send_header(rdm)}}
 
         packet = bytearray()

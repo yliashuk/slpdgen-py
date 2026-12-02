@@ -61,9 +61,8 @@ class SlpdProto:
             return {"command": command, "type": type, "packet": packet}
     
         for rule in self._proto["rules"]:
-            if rule["sendPacket"] != None:
-                rdms.append(rdm(rule["command"], rule["sendType"], rule["sendPacket"]))
-            if rule["responseType"] != None and rule["responsePacket"] != None:
+            rdms.append(rdm(rule["command"], rule["sendType"], rule["sendPacket"]))
+            if rule["responseType"] != None:
                 rdms.append(rdm(rule["command"], rule["responseType"], rule["responsePacket"]))
         return rdms    
 
