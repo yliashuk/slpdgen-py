@@ -12,30 +12,35 @@ class {{to_type_format(enum.name)}}(IntEnum):
 
 {% for struct in structurals -%}
 @dataclass
-class {{to_type_format(to_type_name(struct.name))}}:
+class {{to_type_format(to_type_name(struct.name))}}(BaseSlpdStruct):
     {% for field in struct.fields -%}
         {%- set type = field.type if is_builtin(field.type) else to_type_format(field.type) -%}
-        {%- set hint = 'List[' ~ type ~']' if is_array(field) else type -%}
+        {%- set arr_len = '' if is_dynamic(field) else ', ' ~ length(field) -%}
+        {%- set arr_type = 'Array[{}{}]'.format(type, arr_len) -%}
+        
+        {%- set hint = arr_type if is_array(field) else type -%}
         {%- if is_length(field) -%} # {% endif -%}
     {{to_field_format(field.name)}}: {{hint}}
-        {%- if is_array(field) %} # {{length(field)}}{%- endif %}
+        {%- if is_dynamic(field) %} # {{length(field)}}{%- endif %}
     {% endfor %}
 {% endfor -%}
 
 class {{to_type_format(proto_name)}}(Protocol):
     # callbacks
 {%- for rdm in rdms -%}
-    {%- set packet = to_type_format(to_type_name(rdm.packet)) -%}
-    {%- set callback = to_field_format('_'.join([rdm.type, rdm.command, 'received'])) %}
-    {{callback}}: Callable[[Header, {{packet}}], None]
+    {%- set packet = to_type_format(to_type_name(rdm.packet)) if rdm.packet else none -%}
+    {%- set name_tail =  ([] if rdm.packet else ['empty']) + ['received'] -%}
+    {%- set callback = to_field_format('_'.join([rdm.type, rdm.command] + name_tail)) %}
+    {{callback}}: Callable[[{{', '.join(["Header"] + ([packet] if packet else []))}}], None]
 {%- endfor %}
     send: Callable[[bytes], None]
     
     # senders
 {%- for rdm in rdms -%}
-    {%- set msg = "msg: " + to_type_format(to_type_name(rdm.packet)) -%}
-    {%- set sender = to_func_format('_'.join(['send', rdm.type, rdm.command])) %}
-    def {{sender}}({{(["self", msg] + remote_args())|join(', ')}}): ...
+    {%- set msg = ("msg: " + to_type_format(to_type_name(rdm.packet))) if rdm.packet else none -%}
+    {%- set name_tail =  [] if rdm.packet else ['empty'] -%}
+    {%- set sender = to_func_format('_'.join(['send', rdm.type, rdm.command] + name_tail)) %}
+    def {{sender}}({{', '.join(["self"] + ([msg] if msg else []) + remote_args())}}): ...
 {%- endfor %}
 
     def init({{(["self"] + local_args())|join(', ')}}): ...

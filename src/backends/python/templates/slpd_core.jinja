@@ -2,12 +2,14 @@
 """
 SLPD core types and utilities.
 
-Provides bit-precise integer/float types with serialization support
+Provides bit-precise integer/float types and arrays with serialization support
 for embedded and network protocols.
 """
 
 import struct
-from typing import Literal, Callable, Tuple, List, Any, Type, TYPE_CHECKING
+from itertools import islice
+from dataclasses import dataclass
+from typing import Literal, Callable, Dict, Tuple, List, Any, Type, TYPE_CHECKING
 
 # =============================================================================
 # INTEGER TYPES
@@ -154,6 +156,79 @@ class SlpdFloat(float):
                 "__new__": SlpdFloat.__new__
             }
         )
+    
+# =============================================================================
+# ARRAYS  
+# =============================================================================
+
+class FixedArray(tuple):
+    _value_type: type
+    _size: int
+    
+    def __new__(cls, iterable=()):
+        
+        items = [
+            x if type(x) is cls._value_type else cls._value_type(x) 
+            for x in islice(iterable, cls._size)
+        ]
+        
+        if len(items) < cls._size:
+            items.extend(cls._value_type() for _ in range(cls._size - len(items)))
+        
+        return super().__new__(cls, items)
+        
+class DynamicArray(tuple):
+    _value_type: type
+    
+    def __new__(cls, iterable=()):
+        
+        return super().__new__(cls, (
+            x if type(x) is cls._value_type else cls._value_type(x) 
+            for x in iterable)
+        )
+
+class Array:
+    _cache: Dict[Any, type] = {}
+
+    def __class_getitem__(cls, params):
+        if params not in cls._cache:
+            if isinstance(params, tuple):
+                value_type, size = params
+                cls._cache[(value_type, size)] = type(
+                    f"Array_{value_type.__name__}_{size}",
+                    (FixedArray,),
+                    {'_value_type': value_type, '_size': size}
+                )
+            else:
+                value_type = params
+                cls._cache[params] = type(
+                    f"Array_{value_type.__name__}",
+                    (DynamicArray,),
+                    {"_value_type" : value_type}
+                )
+        
+        return cls._cache[params]
+
+# =============================================================================
+# BASE SLPD STRUCT CLASS
+# =============================================================================
+
+class BaseSlpdStruct:
+    _field_types: Dict[str, type] = {}
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+
+        cls._field_types = {} 
+        for name, ftype in cls.__dict__.get("__annotations__", {}).items():
+            if isinstance(ftype, type):
+                cls._field_types[name] = ftype
+
+    def __setattr__(self, name, value):
+        ftype = self._field_types.get(name)
+        if ftype is not None and type(value) is not ftype:
+            value = ftype(value)
+        super().__setattr__(name, value)
 
 # =============================================================================
 # SERIALIZATION HELPERS
@@ -277,10 +352,10 @@ def check_value(value, expected, field_name=None):
 # =============================================================================
 
 __all__: List[str] = [
-    'SlpdInteger', 'SlpdFloat',
+    'SlpdInteger', 'SlpdFloat', 'Array',
     'bitcpy', 'write_bytes', 'read_bytes',
     'serialize_list', 'deserialize_list',
-    'check_value', 'check_range',
+    'check_value', 'check_range', 'BaseSlpdStruct'
 ]
 
 # Generate u1..u64, i1..i64 integer types

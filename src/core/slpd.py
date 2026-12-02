@@ -61,9 +61,8 @@ class SlpdProto:
             return {"command": command, "type": type, "packet": packet}
     
         for rule in self._proto["rules"]:
-            if rule["sendPacket"] != None:
-                rdms.append(rdm(rule["command"], rule["sendType"], rule["sendPacket"]))
-            if rule["responseType"] != None and rule["responsePacket"] != None:
+            rdms.append(rdm(rule["command"], rule["sendType"], rule["sendPacket"]))
+            if rule["responseType"] != None:
                 rdms.append(rdm(rule["command"], rule["responseType"], rule["responsePacket"]))
         return rdms    
 
@@ -130,6 +129,12 @@ class SlpdProto:
             if key in target and target[key] != None:
                 return True
         return False
+
+    @staticmethod
+    def is_dynamic(target):
+        if not isinstance(target, dict):
+            return False
+        return target.get("sizeVar", False)
 
     def offset(self, field):
         offset = 0

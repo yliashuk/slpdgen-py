@@ -143,7 +143,7 @@ function protocol.dissector(buffer, pinfo, tree)
 
     if dataLen ~= 0 then
         tr = subtree:add(buffer(readPos / 8), "Data")
-{%- for rdm in rdms -%}
+{%- for rdm in rdms if rdm.packet -%}
     {%- set typeval = enumerable_val(type, rdm.type) -%}
     {%- set codeval = enumerable_val(code, rdm.command) %}
         if code == {{codeval}} and type == {{typeval}} then
