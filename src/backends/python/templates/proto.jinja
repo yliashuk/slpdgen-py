@@ -22,6 +22,8 @@ class {{to_type_format(to_type_name(struct.name))}}(BaseSlpdStruct):
         {%- if is_length(field) -%} # {% endif -%}
     {{to_field_format(field.name)}}: {{hint}}
         {%- if is_dynamic(field) %} # {{length(field)}}{%- endif %}
+    {% else -%}
+    pass
     {% endfor %}
 {% endfor -%}
 

@@ -147,25 +147,31 @@ class SlpdProto:
         return None
     
     def is_always_aligned(self, field):        
-        offset = self.offset(field)
-        
-        if field["owner"] == self.header["name"]:
-            return self._is_multiple_of(offset, 8)
-        
-        offset += self.sizeof(self.header)
-        
-        if msg := self._find_target_by_name(field["owner"], self.messages):
-            return self._is_multiple_of(offset, 8)
-        
-        if struct := self._find_target_by_name(field["owner"], self.structs):
-            for msg in self.messages:
-                for field in msg["fields"]:
-                    if field["type"] == struct["name"]:
-                        if self._is_multiple_of(offset + self.offset(field), 8):
-                            continue
-                        else:
-                            return False
-        return True
+        def global_offsets(target):
+            if self.is_array(target): 
+                if not self._is_multiple_of(self.sizeof(target), 8):
+                    return None
+            
+            offsets = []
+            owner = self._find_target_by_name(target["owner"], self.structurals)
+
+            for structural in self.structurals:
+                for f in structural["fields"]:
+                    if f["type"] == owner["name"]:
+                        if (offset := global_offsets(f)) is None:
+                            return None
+                        offsets.extend(offset)
+  
+            if not offsets: # Recursive base case
+                offsets.append(self.sizeof(self.header))
+
+            field_offset = self.offset(target)
+            return [x + field_offset for x in offsets]
+
+        if (offsets := global_offsets(field)) is not None:
+            return all(self._is_multiple_of(x, 8) for x in offsets)
+        return False
+
 
     def sizeof(self, target):
         if self.is_array(target):
@@ -227,7 +233,7 @@ class SlpdProto:
     def _enumerable_size(self, name):
         enum = self._find_target_by_name(name, self.enumerables)
         if enum["size"] != "null": 
-            return enum["size"]
+            return int(enum["size"])
         else:
             field = max(enum["fields"], key=lambda field: field["value"])
             if field["value"] > 255: return 16

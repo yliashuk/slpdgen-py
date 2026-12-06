@@ -16,8 +16,9 @@ def round_up(number: int)-> int:
     return number
 
 def lua_type(proto: SlpdProto, field: dict) -> str:
-    if proto.is_bytes_aligned(field): return "bytes"
-    type = field["type"] if proto.is_builtin(field) else None
+    type = field["type"] if proto.is_builtin(field["type"]) else None
+    if proto.is_bytes_aligned(field): 
+        return "string" if type == "char" else "bytes"
     if type == "char": return "char"
     if type == "bool": return "bool"
     if type == "f32": return "float"
@@ -27,14 +28,15 @@ def lua_type(proto: SlpdProto, field: dict) -> str:
     return "uint32"
 
 def lua_base(proto: SlpdProto, field: dict) -> str:
-    if proto.is_bytes_aligned(field):return "base.SPACE"
     type = field["type"]
-    if type == "char": return "base.CHAR"
+    if proto.is_bytes_aligned(field):
+        return "base.NONE" if type == "char" else "base.SPACE" 
+    if type == "char": return "base.HEX"
     if type == "bool": return "base.NONE"
     if type == "f32": return "base.DEC"
     if type == "f64": return "base.DEC"
     if type[0] == 'i': return "base.DEC"
-    return "base.HEX"
+    return "base.DEC_HEX"
 
 def save_ceil(num: Any) -> int:
     if isinstance(num, float) or isinstance(num, int):
@@ -47,6 +49,11 @@ def enumerable_val(enum: dict, enumerator: str) -> int:
         if field["name"] == enumerator:
             return field["value"]
 
+def vtype(field: dict):
+    if field["type"] in ("f32", "f64"): return 2
+    if field["type"][0] == 'i' : return 1
+    return 0
+
 def generate(proto: SlpdProto, proto_name: str, proto_port: int) -> None:
     template_path = Path(__file__).resolve().parent / "templates"
     templateEnv = jinja2.Environment(loader=jinja2.FileSystemLoader(template_path))
@@ -56,6 +63,7 @@ def generate(proto: SlpdProto, proto_name: str, proto_port: int) -> None:
     context = {
         'ceil' : save_ceil, 
         'enumerable_val' : enumerable_val,
+        'vtype': vtype,
         'lua_type' : lambda field: lua_type(proto, field),
         'lua_base' : lambda field: lua_base(proto, field),
         'proto_name' : proto_name,

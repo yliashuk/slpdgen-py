@@ -54,9 +54,11 @@ class SlpdInteger(int):
         
         return bit_offset + self._bitsize
 
-    @staticmethod
-    def serialize_from(dst: bytearray, bit_offset: int, src: 'SlpdInteger') -> int:
-        return src.serialize(dst, bit_offset)
+    @classmethod
+    def serialize_from(cls, dst: bytearray, bit_offset: int, src) -> int:
+        if isinstance(src, SlpdInteger):
+            return src.serialize(dst, bit_offset)
+        return cls(src).serialize(dst, bit_offset)
 
     @classmethod
     def deserialize(cls, src: bytes, bit_offset: int = 0) -> Tuple[Any, int]:
@@ -266,6 +268,10 @@ def bitcpy(dst:bytearray, dst_off:int, src:bytes, src_off:int, n:int) -> int:
     return n
 
 def write_bytes(dst: bytearray, bit_offset: int, data: bytes) -> int:
+    if not isinstance(data, (bytes, bytearray)):
+        if getattr(type(data)._value_type, '_signed', False):
+            data = struct.pack(f'{len(data)}b', *data)
+
     required_size = len(data) + (bit_offset + 7) // 8
     if required_size > len(dst):
         dst.extend([0] * (required_size - len(dst)))
@@ -276,7 +282,7 @@ def write_bytes(dst: bytearray, bit_offset: int, data: bytes) -> int:
     else:
         bitcpy(dst, bit_offset, data, 0, len(data) * 8)
     
-    return len(data) * 8
+    return bit_offset + len(data) * 8
 
 def read_bytes(src: bytes, bit_offset: int, n: int) -> Tuple[bytearray, int]:
     bit_size = n * 8
@@ -375,6 +381,9 @@ for precision in ('f', 'd'):
     name = 'f32' if precision == 'f' else 'f64'
     globals()[name] = SlpdFloat.create_type(precision)
     __all__.append(name)
+
+char = type('char', (i8,), {})
+__all__.append('char')
 
 # Clean up loop variables from global namespace
 del bits, u_name, i_name, precision, name
