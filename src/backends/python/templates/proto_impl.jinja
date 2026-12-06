@@ -157,6 +157,8 @@ class {{classname}}({{to_type_format(proto_name)}}):
 {%- for field in local_fields() -%}
     {%- set name = to_field_format(field.name) %}
         self._{{name}} = {{field.type}}({{name}})
+{%- else %}
+        pass
 {%- endfor %}
 
     def parse(self, src: bytes) -> bool:

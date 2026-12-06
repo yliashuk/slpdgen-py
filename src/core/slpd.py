@@ -227,7 +227,7 @@ class SlpdProto:
     def _enumerable_size(self, name):
         enum = self._find_target_by_name(name, self.enumerables)
         if enum["size"] != "null": 
-            return enum["size"]
+            return int(enum["size"])
         else:
             field = max(enum["fields"], key=lambda field: field["value"])
             if field["value"] > 255: return 16

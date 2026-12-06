@@ -276,7 +276,7 @@ def write_bytes(dst: bytearray, bit_offset: int, data: bytes) -> int:
     else:
         bitcpy(dst, bit_offset, data, 0, len(data) * 8)
     
-    return len(data) * 8
+    return bit_offset + len(data) * 8
 
 def read_bytes(src: bytes, bit_offset: int, n: int) -> Tuple[bytearray, int]:
     bit_size = n * 8
