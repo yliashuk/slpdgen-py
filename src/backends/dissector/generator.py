@@ -17,7 +17,7 @@ def round_up(number: int)-> int:
 
 def lua_type(proto: SlpdProto, field: dict) -> str:
     if proto.is_bytes_aligned(field): return "bytes"
-    type = field["type"] if proto.is_builtin(field) else None
+    type = field["type"] if proto.is_builtin(field["type"]) else None
     if type == "char": return "char"
     if type == "bool": return "bool"
     if type == "f32": return "float"
@@ -34,7 +34,7 @@ def lua_base(proto: SlpdProto, field: dict) -> str:
     if type == "f32": return "base.DEC"
     if type == "f64": return "base.DEC"
     if type[0] == 'i': return "base.DEC"
-    return "base.HEX"
+    return "base.HEX_DEC"
 
 def save_ceil(num: Any) -> int:
     if isinstance(num, float) or isinstance(num, int):
@@ -47,6 +47,9 @@ def enumerable_val(enum: dict, enumerator: str) -> int:
         if field["name"] == enumerator:
             return field["value"]
 
+def is_signed(field: dict):
+    return "true" if field["type"][0] == 'i' else "false"
+
 def generate(proto: SlpdProto, proto_name: str, proto_port: int) -> None:
     template_path = Path(__file__).resolve().parent / "templates"
     templateEnv = jinja2.Environment(loader=jinja2.FileSystemLoader(template_path))
@@ -56,6 +59,7 @@ def generate(proto: SlpdProto, proto_name: str, proto_port: int) -> None:
     context = {
         'ceil' : save_ceil, 
         'enumerable_val' : enumerable_val,
+        'is_signed': is_signed,
         'lua_type' : lambda field: lua_type(proto, field),
         'lua_base' : lambda field: lua_base(proto, field),
         'proto_name' : proto_name,

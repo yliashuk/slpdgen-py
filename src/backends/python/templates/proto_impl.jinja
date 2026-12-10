@@ -14,9 +14,11 @@
 
 {%- macro m_serialize_field(field, fieldname) -%}
     {%- set fieldtype = to_field_format(field.type) -%}
+    {%- set is_simple = is_builtin(field.type) or is_enumerable(field.type) -%}
     {%- set ser_struct = classname ~ to_func_format('._serialize_' ~ fieldtype) -%}
-    {%- set ser_builtin = field.type ~ to_func_format('.serialize_from') -%}
-    {%- set ser_func = ser_builtin if is_builtin(field.type) else ser_struct -%}
+    {%- set type = field.type if is_builtin(field.type) else 'u' ~ sizeof(field.type) -%}
+    {%- set ser_simple = type ~ to_func_format('.serialize_from') -%}
+    {%- set ser_func = ser_simple if is_simple else ser_struct -%}
         
     {%- if is_structural(field) %}
         offset = {{ser_func}}(dst, offset, {{fieldname}})
@@ -36,9 +38,11 @@
 
 {%- macro m_deserialize_field(field, varname) -%}
     {%- set fieldtype = to_type_name(field.type) -%}
+    {%- set is_simple = is_builtin(field.type) or is_enumerable(field.type) -%}
     {%- set des_struct = classname ~ to_func_format('._deserialize_' ~ fieldtype) -%}
-    {%- set des_builtin = field.type ~ to_func_format('.deserialize') -%}
-    {%- set des_func = des_builtin if is_builtin(field.type) else des_struct -%}
+    {%- set type = field.type if is_builtin(field.type) else 'u' ~ sizeof(field.type) -%}
+    {%- set des_simple = type ~ to_func_format('.deserialize') -%}
+    {%- set des_func = des_simple if is_simple else des_struct -%}
 
     {%- set raw_len = length(field) -%}
     {%- set field_len = raw_len if raw_len is number else to_field_format(raw_len) -%}

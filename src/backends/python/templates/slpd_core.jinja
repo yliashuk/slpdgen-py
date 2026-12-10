@@ -54,9 +54,11 @@ class SlpdInteger(int):
         
         return bit_offset + self._bitsize
 
-    @staticmethod
-    def serialize_from(dst: bytearray, bit_offset: int, src: 'SlpdInteger') -> int:
-        return src.serialize(dst, bit_offset)
+    @classmethod
+    def serialize_from(cls, dst: bytearray, bit_offset: int, src) -> int:
+        if isinstance(src, SlpdInteger):
+            return src.serialize(dst, bit_offset)
+        return cls(src).serialize(dst, bit_offset)
 
     @classmethod
     def deserialize(cls, src: bytes, bit_offset: int = 0) -> Tuple[Any, int]:
