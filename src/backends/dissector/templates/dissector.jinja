@@ -65,10 +65,12 @@ end
     while i_{{field.name}} < {{length(field)}} do
         local {{field.name}} = read_bits(buffer, readPos, {{sizeof(field.type)}}, {{is_signed(field)}})
         
+        {%- set dec_val = 'tostring(' ~ field.name ~ ')' %}
         {%- set hex_val = '"0x" .. UInt64(' ~ field.name ~ '):tohex():upper():sub(-' ~ ceil(sizeof(field.type) / 4) ~ ')' %}
         {%- set enum_val = 'val_enum_{}({}) .. " (" .. {} .. ")"'.format(field.type, field.name, hex_val) %}
-        
-        local label = "[" .. (i_{{field.name}}) .. "]: " .. {{enum_val if is_enumerable(field.type) else hex_val}}
+        {%- set hex_dec_val = hex_val ~ ' .. " (" .. ' ~ dec_val ~ ' .. ")"' %}
+
+        local label = "[" .. (i_{{field.name}}) .. "]: " .. {{enum_val if is_enumerable(field.type) else hex_dec_val}}
         tree_{{field.name}}:add({{protofield}}, buffer(readPos / 8, {{in_bytes}}), {{field.name}}, label)
         readPos = readPos+{{sizeof(field.type)}}
         i_{{field.name}} = i_{{field.name}} + 1
