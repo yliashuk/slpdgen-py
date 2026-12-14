@@ -164,5 +164,7 @@ function protocol.dissector(buffer, pinfo, tree)
     val_enum_{{type.name}}(type).." "..val_enum_{{code.name}}(code)
 end
 
+{%- if proto_port %}
 local udp_table = DissectorTable.get("udp.port")
 udp_table:add({{proto_port}}, protocol)
+{%- endif %}

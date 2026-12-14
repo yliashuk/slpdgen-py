@@ -16,8 +16,9 @@ def round_up(number: int)-> int:
     return number
 
 def lua_type(proto: SlpdProto, field: dict) -> str:
-    if proto.is_bytes_aligned(field): return "bytes"
     type = field["type"] if proto.is_builtin(field["type"]) else None
+    if proto.is_bytes_aligned(field): 
+        return "string" if type == "char" else "bytes"
     if type == "char": return "char"
     if type == "bool": return "bool"
     if type == "f32": return "float"
@@ -27,9 +28,10 @@ def lua_type(proto: SlpdProto, field: dict) -> str:
     return "uint32"
 
 def lua_base(proto: SlpdProto, field: dict) -> str:
-    if proto.is_bytes_aligned(field):return "base.SPACE"
     type = field["type"]
-    if type == "char": return "base.CHAR"
+    if proto.is_bytes_aligned(field):
+        return "base.NONE" if type == "char" else "base.SPACE" 
+    if type == "char": return "base.NONE"
     if type == "bool": return "base.NONE"
     if type == "f32": return "base.DEC"
     if type == "f64": return "base.DEC"
