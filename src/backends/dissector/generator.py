@@ -31,12 +31,12 @@ def lua_base(proto: SlpdProto, field: dict) -> str:
     type = field["type"]
     if proto.is_bytes_aligned(field):
         return "base.NONE" if type == "char" else "base.SPACE" 
-    if type == "char": return "base.NONE"
+    if type == "char": return "base.HEX"
     if type == "bool": return "base.NONE"
     if type == "f32": return "base.DEC"
     if type == "f64": return "base.DEC"
     if type[0] == 'i': return "base.DEC"
-    return "base.HEX_DEC"
+    return "base.DEC_HEX"
 
 def save_ceil(num: Any) -> int:
     if isinstance(num, float) or isinstance(num, int):

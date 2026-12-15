@@ -48,8 +48,10 @@ local function read_value(buffer, bit_offset, n, vtype)
     end
 
     if vtype == 1 then
-        if val:rshift(n - 1):lower() == 1 then
+        if n < 64 and val:rshift(n - 1):lower() == 1 then
             val = Int64(-1):lshift(n):bor(val)
+        else
+            val = Int64(val)
         end
     end
 
@@ -90,7 +92,7 @@ end
     local i_{{field.name}} = 0
     while i_{{field.name}} < {{length(field)}} do
         {% if is_always_aligned(field) -%}
-        local item = tree_{{field.name}}:add({{protofield}}, buffer(readPos / 8, {{in_bytes}}))
+        local item = tree_{{field.name}}:add_le({{protofield}}, buffer(readPos / 8, {{in_bytes}}))
         {% else -%}
         local {{field.name}} = read_value(buffer, readPos, {{sizeof(field.type)}}, {{vtype(field)}})
         local item = tree_{{field.name}}:add({{protofield}}, buffer(readPos / 8, {{in_bytes}}), {{field.name}})

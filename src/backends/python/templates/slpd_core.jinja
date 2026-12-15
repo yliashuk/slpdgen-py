@@ -269,7 +269,7 @@ def bitcpy(dst:bytearray, dst_off:int, src:bytes, src_off:int, n:int) -> int:
 
 def write_bytes(dst: bytearray, bit_offset: int, data: bytes) -> int:
     if not isinstance(data, (bytes, bytearray)):
-        if type(data)._value_type._signed:
+        if getattr(type(data)._value_type, '_signed', False):
             data = struct.pack(f'{len(data)}b', *data)
 
     required_size = len(data) + (bit_offset + 7) // 8
