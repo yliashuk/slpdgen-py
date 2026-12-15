@@ -1,8 +1,20 @@
 {# ============================== MACROSES ============================== #}
 
+{%- macro m_change_label_prefix_fun() -%}
+local function change_label_prefix(item, prefix)
+    local label = item.text
+    if not label then return end
+
+    local colon_pos = label:find(":", 1, true)
+    if colon_pos then
+        item:set_text(prefix .. label:sub(colon_pos))
+    end
+end
+{%- endmacro -%}
+
 {%- macro m_read_bits_fun() -%}
-local function read_bits(buffer, bit_offset, n, is_signed)
-    local result = is_signed and Int64(0) or UInt64(0) 
+local function read_bits(buffer, bit_offset, n)
+    local result = UInt64(0) 
 
     local bit_pos = bit_offset
     local bit_n = 0
@@ -21,17 +33,31 @@ local function read_bits(buffer, bit_offset, n, is_signed)
         bit_pos = bit_pos + num_bits
     end
 
-    if is_signed then
-        if result:rshift(n - 1):lower() == 1 then
-            result = Int64(-1):lshift(n):bor(result)
+    return result
+end
+{%- endmacro -%}
+
+{%- macro m_read_value_fun() -%}
+-- type: 0 = uint, 1 = int, 2 = float/double
+local function read_value(buffer, bit_offset, n, vtype)
+    local val = read_bits(buffer, bit_offset, n)
+
+    if vtype == 2 then
+        local scheme = (n > 32) and "<d" or "<f"
+        return (Struct.unpack(scheme, Struct.pack("<E", val)))
+    end
+
+    if vtype == 1 then
+        if val:rshift(n - 1):lower() == 1 then
+            val = Int64(-1):lshift(n):bor(val)
         end
     end
 
     if n <= 32 then
-        return result:tonumber()
+        return val:tonumber()
     end
 
-    return result
+    return val
 end
 {%- endmacro -%}
 
@@ -41,7 +67,7 @@ end
     {%- if is_always_aligned(field) and sizeof(field) % 8 == 0 and not is_length(field) %}
     tree:add_le({{protofield}}, buffer(readPos / 8, {{in_bytes}}))
     {%- else %}
-    local {{field.name}} = read_bits(buffer, readPos, {{sizeof(field)}}, {{is_signed(field)}})
+    local {{field.name}} = read_value(buffer, readPos, {{sizeof(field)}}, {{vtype(field)}})
     tree:add_le({{protofield}}, buffer(readPos / 8, {{in_bytes}}), {{field.name}})
     {%- endif %}
     readPos = readPos+{{sizeof(field)}}
@@ -63,15 +89,13 @@ end
     
     local i_{{field.name}} = 0
     while i_{{field.name}} < {{length(field)}} do
-        local {{field.name}} = read_bits(buffer, readPos, {{sizeof(field.type)}}, {{is_signed(field)}})
-        
-        {%- set dec_val = 'tostring(' ~ field.name ~ ')' %}
-        {%- set hex_val = '"0x" .. UInt64(' ~ field.name ~ '):tohex():upper():sub(-' ~ ceil(sizeof(field.type) / 4) ~ ')' %}
-        {%- set enum_val = 'val_enum_{}({}) .. " (" .. {} .. ")"'.format(field.type, field.name, hex_val) %}
-        {%- set hex_dec_val = hex_val ~ ' .. " (" .. ' ~ dec_val ~ ' .. ")"' %}
-
-        local label = "[" .. (i_{{field.name}}) .. "]: " .. {{enum_val if is_enumerable(field.type) else hex_dec_val}}
-        tree_{{field.name}}:add({{protofield}}, buffer(readPos / 8, {{in_bytes}}), {{field.name}}, label)
+        {% if is_always_aligned(field) -%}
+        local item = tree_{{field.name}}:add({{protofield}}, buffer(readPos / 8, {{in_bytes}}))
+        {% else -%}
+        local {{field.name}} = read_value(buffer, readPos, {{sizeof(field.type)}}, {{vtype(field)}})
+        local item = tree_{{field.name}}:add({{protofield}}, buffer(readPos / 8, {{in_bytes}}), {{field.name}})
+        {% endif -%}
+        change_label_prefix(item, "[" .. i_{{field.name}} .. "]")
         readPos = readPos+{{sizeof(field.type)}}
         i_{{field.name}} = i_{{field.name}} + 1
     end
@@ -82,7 +106,7 @@ end
     tree_{{field.name}} = tree:add("{{field.name}}" .. '[' .. tostring({{length(field)}}) .. ']')
     local i_{{field.name}} = 0
     while i_{{field.name}} < {{length(field)}} do
-        local subtree = tree_{{field.name}}:add("{{field.name}}[" .. (i_{{field.name}}) .. ']')
+        local subtree = tree_{{field.name}}:add("[" .. (i_{{field.name}}) .. ']')
         readPos = Parse_{{field.type}}(buffer, readPos, subtree)
         i_{{field.name}} = i_{{field.name}} + 1
     end
@@ -117,7 +141,10 @@ local protocol = Proto ("slpd_{{proto_name}}", "{{proto_name}} protocol")
 protocol.fields.{{msg.name}}_{{field.name}} = ProtoField.{{field_type}}({{args|reject('none')|join(', ')}})
 {% endfor -%}
 {% endfor %}
+{{m_change_label_prefix_fun()}}
+
 {{m_read_bits_fun()}}
+{{m_read_value_fun()}}
 {% for msg in structurals %} 
 local function Parse_{{msg.name}}(buffer, readPos, tree)
     {% for field in msg.fields %}
@@ -137,7 +164,7 @@ end
 function protocol.dissector(buffer, pinfo, tree)
 {%- for field in header.fields -%}
     {%- if field.initValue is not none %}
-    if read_bits(buffer, {{offset(field)}}, {{sizeof(field)}}, {{is_signed(field)}}) ~= {{field.initValue}} then return end
+    if read_value(buffer, {{offset(field)}}, {{sizeof(field)}}, {{vtype(field)}}) ~= {{field.initValue}} then return end
     {%- endif %}
 {%- endfor %}
     pinfo.cols.protocol = "{{proto_name}}"
@@ -146,7 +173,7 @@ function protocol.dissector(buffer, pinfo, tree)
 
 {%- for field in header.fields -%}
     {%- if field.name == "dataLen" or field.type in [code.name, type.name] %}
-    local {{field.name}} = read_bits(buffer, {{offset(field)}}, {{sizeof(field)}}, {{is_signed(field)}})
+    local {{field.name}} = read_value(buffer, {{offset(field)}}, {{sizeof(field)}}, {{vtype(field)}})
     {%- endif -%}
 {%- endfor %}
 

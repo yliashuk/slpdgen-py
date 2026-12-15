@@ -49,8 +49,10 @@ def enumerable_val(enum: dict, enumerator: str) -> int:
         if field["name"] == enumerator:
             return field["value"]
 
-def is_signed(field: dict):
-    return "true" if field["type"][0] == 'i' else "false"
+def vtype(field: dict):
+    if field["type"] in ("f32", "f64"): return 2
+    if field["type"][0] == 'i' : return 1
+    return 0
 
 def generate(proto: SlpdProto, proto_name: str, proto_port: int) -> None:
     template_path = Path(__file__).resolve().parent / "templates"
@@ -61,7 +63,7 @@ def generate(proto: SlpdProto, proto_name: str, proto_port: int) -> None:
     context = {
         'ceil' : save_ceil, 
         'enumerable_val' : enumerable_val,
-        'is_signed': is_signed,
+        'vtype': vtype,
         'lua_type' : lambda field: lua_type(proto, field),
         'lua_base' : lambda field: lua_base(proto, field),
         'proto_name' : proto_name,
