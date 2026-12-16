@@ -1,12 +1,8 @@
-import sys
 import math
 import jinja2
 from typing import Any
-from pathlib import Path
 from core.slpd import SlpdProto
-
-#def resource_path():
-#    return sys._MEIPASS if hasattr(sys, '_MEIPASS') else "."
+from paths import resource_path
 
 def round_up(number: int)-> int:
     values = [8, 16, 24, 32, 64]
@@ -55,7 +51,7 @@ def vtype(field: dict):
     return 0
 
 def generate(proto: SlpdProto, proto_name: str, proto_port: int) -> None:
-    template_path = Path(__file__).resolve().parent / "templates"
+    template_path = resource_path("backends/dissector/templates")
     templateEnv = jinja2.Environment(loader=jinja2.FileSystemLoader(template_path))
 
     proto.register(templateEnv)
@@ -73,5 +69,5 @@ def generate(proto: SlpdProto, proto_name: str, proto_port: int) -> None:
     template = templateEnv.get_template("dissector.jinja")
     output = template.render(**context) 
 
-    with open(proto_name + '.lua', 'w') as file:
+    with open(proto_name + '.lua', 'w', encoding='utf-8', newline='\n') as file:
         file.write(output)

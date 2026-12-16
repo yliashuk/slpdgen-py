@@ -1,13 +1,11 @@
-import sys
 import json
 import argparse
 import subprocess
 from backends import dissector, python
 from core.slpd import SlpdProto
 from pathlib import Path
+from version import __version__
 
-ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))
 
 def create_arg_paser():
     parser = argparse.ArgumentParser(prog='dissectgen')
@@ -31,6 +29,7 @@ def create_arg_paser():
 
 def create_parser():
     parser = argparse.ArgumentParser(prog='slpdgen-py', description='SLPD Code Generator')
+    parser.add_argument('-v', '--version', action='version', version=f'slpdgen-py {__version__}')
     
     subparsers = parser.add_subparsers(dest='command', help='Available commands', required=True)
 
@@ -55,7 +54,7 @@ if __name__ == '__main__':
         subprocess.run(['slpdgen', '-json', path])
         path = Path.cwd() / path.with_suffix('.json').name
 
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         proto = SlpdProto(json.load(f))
 
     if args.command == 'dissector':

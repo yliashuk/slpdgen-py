@@ -1,6 +1,6 @@
 import jinja2
 from typing import Literal
-from pathlib import Path
+from paths import resource_path
 from utils import case_convert
 from core.slpd import SlpdProto
 
@@ -58,7 +58,7 @@ def to_field_format(name: str) -> str:
 
 
 def generate(proto: SlpdProto, proto_name: str) -> None:
-    template_path = Path(__file__).resolve().parent / "templates"
+    template_path = resource_path("backends/python/templates")
     templateEnv = jinja2.Environment(loader=jinja2.FileSystemLoader(template_path))
     
     proto.register(templateEnv)
@@ -83,17 +83,17 @@ def generate(proto: SlpdProto, proto_name: str) -> None:
     template = templateEnv.get_template("proto.jinja")
     out = template.render(**context) 
 
-    with open(proto_name + '.py', 'w') as file:
+    with open(proto_name + '.py', 'w', encoding='utf-8', newline='\n') as file:
         file.write(out)
 
     template = templateEnv.get_template("proto_impl.jinja")
     out = template.render(**context) 
 
-    with open(proto_name + '_impl.py', 'w') as file:
+    with open(proto_name + '_impl.py', 'w', encoding='utf-8', newline='\n') as file:
         file.write(out)
 
     template = templateEnv.get_template("slpd_core.jinja")
     out = template.render(**context) 
 
-    with open('slpd_core.py', 'w') as file:
+    with open('slpd_core.py', 'w', encoding='utf-8', newline='\n') as file:
         file.write(out)
