@@ -25,10 +25,14 @@ local function read_bits(buffer, bit_offset, n)
         local num_bytes = math.ceil((num_bits + read_pos)/ 8)
 
         local value = buffer:range(byte_pos, num_bytes):le_uint64()
-        local mask = UInt64(1):lshift(num_bits) - 1
-        local bits = value:rshift(read_pos):band(mask):lshift(bit_n)
-        result = result:bor(bits)
-		
+        if num_bits == 64 then
+            result = value
+        else
+            local mask = UInt64(1):lshift(num_bits) - 1
+            local bits = value:rshift(read_pos):band(mask):lshift(bit_n)
+            result = result:bor(bits)
+        end
+
         bit_n = bit_n + num_bits
         bit_pos = bit_pos + num_bits
     end
