@@ -12,25 +12,30 @@
     {%- endif -%}
 {%- endmacro -%}
 
-{%- macro m_serialize_field(field, fieldname) -%}
+{%- macro m_serialize_field(field) -%}
     {%- set fieldtype = to_field_format(field.type) -%}
+    {%- set fieldname = 'src.' ~ to_field_format(field.name) -%}
     {%- set is_simple = is_builtin(field.type) or is_enumerable(field.type) -%}
     {%- set ser_struct = classname ~ to_func_format('._serialize_' ~ fieldtype) -%}
     {%- set type = field.type if is_builtin(field.type) else 'u' ~ sizeof(field.type) -%}
     {%- set ser_simple = type ~ to_func_format('.serialize_from') -%}
     {%- set ser_func = ser_simple if is_simple else ser_struct -%}
         
+    {%- set raw_len = length(field) -%}
+    {%- set field_len = raw_len if raw_len is number else to_var_format(raw_len) -%}
+
     {%- if is_structural(field) %}
         offset = {{ser_func}}(dst, offset, {{fieldname}})
     {%- elif is_enumerable(field) or is_bool(field) %}
         offset = u{{sizeof(field)}}({{fieldname}}).serialize(dst, offset)
     {%- elif is_array(field) and sizeof(field.type) == 8 and not is_bool(field) %}
-        offset = write_bytes(dst, offset, {{fieldname}})
+        offset = write_bytes(dst, offset, {{fieldname}}, {{field_len}})
     {%- elif is_array(field) %}
-        offset = serialize_list({{ser_func}}, dst, offset, {{fieldname}})
+        offset = serialize_list({{ser_func}}, dst, offset, {{fieldname}}, {{field_len}})
     {%- elif is_length(field) -%}
-        {%- set listname = 'src.' ~ to_field_format(field_with_length(field).name) %}
-        offset = {{field.type}}(len({{listname}})).serialize(dst, offset)
+        {%- set listname = 'src.' ~ to_field_format(field_for_len(field).name) %}
+        {{to_var_format(field.name)}} = {{field.type}}.clamp(len({{listname}}))
+        offset = {{to_var_format(field.name)}}.serialize(dst, offset)
     {%- elif is_builtin(field) %}
         offset = {{fieldname}}.serialize(dst, offset)
     {%- endif -%}
@@ -45,7 +50,7 @@
     {%- set des_func = des_simple if is_simple else des_struct -%}
 
     {%- set raw_len = length(field) -%}
-    {%- set field_len = raw_len if raw_len is number else to_field_format(raw_len) -%}
+    {%- set field_len = raw_len if raw_len is number else to_var_format(raw_len) -%}
 
     {%- if is_structural(field) %}
         {{varname}}, offset = {{des_func}}(src, offset)
@@ -63,12 +68,13 @@
 {% macro m_return_deserialized_dataclass(fields, classname)%}
         return {{classname}}(
     {%- for field in fields -%}
+        {%- set var = to_var_format(field.name) -%}
         {%- if is_enumerable(field) %}
-            {{to_type_format(field.type)}}({{to_field_format(field.name)}})
+            {{to_type_format(field.type)}}({{var}})
         {%- elif is_bool(field) %}
-            bool({{to_field_format(field.name)}})
+            bool({{var}})
         {%- elif not is_length(field) %}
-            {{to_field_format(field.name)}}
+            {{var}}
         {%- endif %}
         {%- if not loop.last and not is_length(field) %}, {% endif %}
     {%- endfor %}
@@ -207,17 +213,19 @@ class {{classname}}({{to_type_format(proto_name)}}):
     @staticmethod
     def _serialize_{{method}}(dst: bytearray, offset: int, src: {{hint}}) -> int:
     {%- for field in str.fields -%}
-        {%- set fieldname = 'src.' ~ to_field_format(field.name) -%}
-        {{- m_serdes_check_value(field, fieldname) }}
-        {{- m_serdes_check_range(field, fieldname) }}
-        {{- m_serialize_field(field, fieldname) }}
+        {%- set len_owner = field_for_len(field) -%}
+        {%- set target = 'src.' ~ to_field_format((len_owner or field).name) -%}
+        {%- set fieldval = 'len({})'.format(target) if len_owner else target -%}
+        {{- m_serdes_check_value(field, fieldval) }}
+        {{- m_serdes_check_range(field, fieldval) }}
+        {{- m_serialize_field(field) }}
     {%- endfor %}
         return offset
 
     @staticmethod
     def _deserialize_{{method}}(src: bytes, offset: int) -> Optional[Tuple[{{hint}}, int]]:
     {%- for field in str.fields -%}
-        {%- set varname = to_field_format(field.name) -%}
+        {%- set varname = to_var_format(field.name) -%}
         {{- m_deserialize_field(field, varname) }}
         {{- m_serdes_check_value(field, varname) }}
         {{- m_serdes_check_range(field, varname) }}

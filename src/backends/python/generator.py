@@ -1,4 +1,5 @@
 import jinja2
+import keyword
 from typing import Literal
 from paths import resource_path
 from utils import case_convert
@@ -21,12 +22,13 @@ def header_args(proto: SlpdProto, kind: Literal["local", "remote"]):
     
     return args
 
-def field_with_length(proto: SlpdProto, length: dict) -> dict:
+def field_for_len(proto: SlpdProto, length: dict):
     for struct in proto.structurals:
         if struct["name"] == length["owner"]:
             for field in struct["fields"]:
                 if field["sizeVar"] == length["name"]:
                     return field
+    return None
 
 
 def is_data_len(proto: SlpdProto, field: dict) -> bool:
@@ -42,7 +44,11 @@ def to_type_name(proto: SlpdProto, name: str) -> str:
 
 
 def to_type_format(name: str) -> str:
-    return case_convert.to_pascal(name) 
+    result = case_convert.to_pascal(name)
+    # Avoid shadowing typing imports
+    if result in {"Protocol", "Callable", "List"}:
+        result += "_"
+    return result
 
 
 def to_const_format(name: str) -> str:
@@ -54,7 +60,15 @@ def to_func_format(name: str) -> str:
 
 
 def to_field_format(name: str) -> str:
-    return case_convert.to_snake(name)
+    fname = case_convert.to_snake(name)
+    # Avoid keywords
+    if keyword.iskeyword(fname):
+        fname += "_"
+    return fname
+
+
+def to_var_format(name: str) -> str:
+    return "v_" + to_field_format(name)
 
 
 def generate(proto: SlpdProto, proto_name: str) -> None:
@@ -70,13 +84,14 @@ def generate(proto: SlpdProto, proto_name: str) -> None:
         'to_const_format'  : to_const_format, 
         'to_func_format'   : to_func_format,
         'to_field_format'  : to_field_format,
+        'to_var_format'    : to_var_format,
         'to_type_name'     : lambda name: to_type_name(proto, name), 
         'local_args'       : lambda: header_args(proto, "local"),
         'remote_args'      : lambda: header_args(proto, "remote"),
         'local_fields'     : lambda: header_fields(proto, "local"),
         'remote_fields'    : lambda: header_fields(proto, "remote"),
         'is_data_len'      : lambda field: is_data_len(proto, field),
-        'field_with_length': lambda field: field_with_length(proto, field),
+        'field_for_len'    : lambda field: field_for_len(proto, field),
         'proto_name'       : proto_name
     }
 

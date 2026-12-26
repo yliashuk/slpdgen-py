@@ -19,14 +19,16 @@ class SlpdInteger(int):
     _bitsize:int = None 
     _signed:bool = None
     _byteorder:str = "little"
+    _min = None
+    _max = None
 
     def __new__(cls, value):
         if cls._bitsize is None or cls._signed is None:
             raise TypeError("Cannot instantiate base SlpdInteger directly")
-
+        
         mask = (1 << cls._bitsize) - 1
         masked = value & mask
-        
+
         if cls._signed and (masked & (1 << (cls._bitsize - 1))):
             masked -= (1 << cls._bitsize)
         
@@ -37,6 +39,12 @@ class SlpdInteger(int):
     def bitsize(cls) -> int:
         return cls._bitsize
     
+    @classmethod
+    def clamp(cls, value):
+        clamped = value if cls._max > value else cls._max
+        clamped = clamped if cls._min < clamped else cls._min
+        return cls(clamped)
+
     def serialize(self, dst: bytearray, bit_offset: int) -> int:
         required_size = (bit_offset + self._bitsize + 7) // 8
         if required_size > len(dst):
@@ -80,15 +88,22 @@ class SlpdInteger(int):
         return cls(value), bit_offset + cls._bitsize
 
     @staticmethod
+    def limits(bitsize: int, signed: bool) -> tuple[int, int]:
+        limit = 1 << (bitsize - signed)
+        return (-limit, limit - 1) if signed else (0, limit - 1)
+
+    @staticmethod
     def create_type(bitsize: int, signed: bool) -> Type['SlpdInteger']:
         name = f"{'Int' if signed else 'UInt'}{bitsize}"
+        min_val, max_val = SlpdInteger.limits(bitsize, signed)
         return type(
             name, 
             (SlpdInteger,), 
             {
                 "_bitsize": bitsize,
                 "_signed": signed,
-                "__new__": SlpdInteger.__new__
+                "_min": min_val,
+                "_max": max_val
             }
         )
     
@@ -267,22 +282,23 @@ def bitcpy(dst:bytearray, dst_off:int, src:bytes, src_off:int, n:int) -> int:
         dst_off += num_bits
     return n
 
-def write_bytes(dst: bytearray, bit_offset: int, data: bytes) -> int:
+def write_bytes(dst: bytearray, bit_offset: int, data: bytes, n: int = -1) -> int:
+    n = len(data) if n < 0 else n
     if not isinstance(data, (bytes, bytearray)):
         if getattr(type(data)._value_type, '_signed', False):
-            data = struct.pack(f'{len(data)}b', *data)
+            data = struct.pack(f'{n}b', *data)
 
-    required_size = len(data) + (bit_offset + 7) // 8
+    required_size = n + (bit_offset + 7) // 8
     if required_size > len(dst):
         dst.extend([0] * (required_size - len(dst)))
     
     if bit_offset % 8 == 0:
         offset = bit_offset // 8
-        dst[offset: offset + len(data)] = data
+        dst[offset: offset + n] = data
     else:
-        bitcpy(dst, bit_offset, data, 0, len(data) * 8)
+        bitcpy(dst, bit_offset, data, 0, n * 8)
     
-    return bit_offset + len(data) * 8
+    return bit_offset + n * 8
 
 def read_bytes(src: bytes, bit_offset: int, n: int) -> Tuple[bytearray, int]:
     bit_size = n * 8
